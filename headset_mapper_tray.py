@@ -93,14 +93,25 @@ def mapper_pid(allow_scan=False):
     if not allow_scan:
         return 0
     # fallback: scan processes (handles legacy mappers started without a pidfile)
+    # NOTE: a scan costs ~1s (PowerShell startup), and the tray menu rebuilds on
+    # the UI thread, so results are cached briefly to keep the menu responsive.
+    now = time.time()
+    cached = _scan_cache[1]
+    if cached and now - _scan_cache[0] < SCAN_TTL and pid_alive(cached):
+        return cached
     try:
         r = _run_hidden(["powershell", "-NoProfile", "-Command", PS_LIST], timeout=10)
         for tok in r.stdout.split():
             if tok.isdigit():
+                _scan_cache[0], _scan_cache[1] = now, int(tok)
                 return int(tok)
     except Exception:
         pass
     return 0
+
+
+SCAN_TTL = 5.0
+_scan_cache = [0.0, 0]
 
 
 def kill_mapper():
@@ -210,26 +221,44 @@ class TrayApp:
             self.last_state = running
             self.icon.icon = make_icon(running)
             self.icon.title = "耳机线控按钮映射：运行中" if running else "耳机线控按钮映射：已停止"
-        try:
-            self.icon.update_menu()
-        except Exception:
-            pass
+            # Rebuild the menu only when the state really flips: update_menu()
+            # destroys and recreates the native menu, which would yank an open
+            # popup menu away from under the cursor.
+            try:
+                self.icon.update_menu()
+            except Exception:
+                pass
 
     def status(self, item=None):
-        pid = mapper_pid(allow_scan=True)
+        # pidfile only: the menu text is built on the UI thread, so no process
+        # scan here (a PowerShell scan costs ~1s and would stall the menu).
+        pid = mapper_pid()
         return f"运行中 (PID {pid})" if pid else "已停止"
 
-    def do_restart(self, icon=None, item=None):
-        kill_mapper()
-        start_mapper()
-        self.refresh()
+    def _spawn(self, fn):
+        """Run a blocking mapper operation off the UI thread so the tray stays responsive."""
+        threading.Thread(target=fn, daemon=True).start()
 
     def do_start(self, icon=None, item=None):
+        self._spawn(self._start_worker)
+
+    def _start_worker(self):
         start_mapper()
         self.refresh()
 
     def do_stop(self, icon=None, item=None):
+        self._spawn(self._stop_worker)
+
+    def _stop_worker(self):
         kill_mapper()
+        self.refresh()
+
+    def do_restart(self, icon=None, item=None):
+        self._spawn(self._restart_worker)
+
+    def _restart_worker(self):
+        kill_mapper()
+        start_mapper()
         self.refresh()
 
     def do_log(self, icon=None, item=None):
@@ -244,7 +273,7 @@ class TrayApp:
         os.startfile(HERE)
 
     def do_quit(self, icon=None, item=None):
-        kill_mapper()
+        self._spawn(kill_mapper)
         self.icon.stop()
 
     def loop(self):
@@ -259,7 +288,7 @@ def main():
     if ctypes.get_last_error() == 183 and mutex:  # ERROR_ALREADY_EXISTS
         return
 
-    running = bool(mapper_pid(allow_scan=True))
+    running = bool(mapper_pid())  # fast path: keep icon appearance instant
     icon = pystray.Icon("headset_mapper_tray", make_icon(running),
                         "耳机线控按钮映射" + ("：运行中" if running else "：已停止"),
                         menu=pystray.Menu(
