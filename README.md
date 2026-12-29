@@ -90,3 +90,7 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
 - 只支持 Windows；采集走 winmm `waveIn`，注入走 `SendInput`。
 - 耳麦/线控硬件差异较大，如果识别不到可以先用 `headset_button_probe.py` 看按钮是否被上报，
   再用 `--verbose` 调 `--pk-thr` / `--dx-thr` / `--onset-ratio` 等阈值。
+
+## 许可
+
+MIT License，见 `LICENSE`。
