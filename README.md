@@ -28,6 +28,7 @@
 | `launcher.py` | 打包入口：按 `--role=tray|mapper|settings` 分发（单文件 exe 用） |
 | `headset_mapper_config.json` | 键位配置（单点组合键、双击键、双击窗口） |
 | `assets_icon.ico` | 托盘 / exe 图标 |
+| `version_info.txt` | exe 版本资源（ProductName / FileDescription / 版本号 1.0.2） |
 
 ## 直接运行（需要 Python 3 + 依赖）
 
@@ -51,6 +52,7 @@ python headset_button_mapper.py --install-startup   # 写入开机自启动快�
 pip install -r requirements.txt pyinstaller
 python -m PyInstaller --noconfirm --clean --onefile --noconsole ^
   --name HeadsetButtonMapper --icon assets_icon.ico ^
+  --version-file version_info.txt ^
   --hidden-import pystray._win32 --collect-submodules pystray launcher.py
 ```
 
@@ -65,6 +67,9 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
 2. 右键托盘图标：启动 / 停止 / 重启监听、按键映射设置、查看日志、打开工作目录、退出。
 3. 设置窗口里点输入框，直接按想要的组合键（录制期间会自动吞掉按键，不会误触发 Win 键）；单按 `Esc` 取消。
 4. 保存后会自动重启后台监听进程。
+5. 固定到开始屏幕：Windows 11 的文件右键菜单里没有这个选项，请用
+   **开始菜单 → 所有应用 → 右键「耳机线控按钮映射」→ 固定到“开始”屏幕**，
+   或 Win+S 搜索后右键结果固定。
 
 ## 配置
 
