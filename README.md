@@ -29,6 +29,7 @@
 | `headset_mapper_config.json` | 键位配置（单点组合键、双击键、双击窗口） |
 | `assets_icon.ico` | 托盘 / exe 图标 |
 | `version_info.txt` | exe 版本资源（ProductName / FileDescription / 版本号 1.0.2） |
+| `install_shortcuts.ps1` | 建/刷新开始菜单与自启动快捷方式，写入 AppUserModelID |
 
 ## 直接运行（需要 Python 3 + 依赖）
 
@@ -70,6 +71,16 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
 5. 固定到开始屏幕：Windows 11 的文件右键菜单里没有这个选项，请用
    **开始菜单 → 所有应用 → 右键「耳机线控按钮映射」→ 固定到“开始”屏幕**，
    或 Win+S 搜索后右键结果固定。
+   Win11 还需要快捷方式带 `System.AppUserModel.ID`（否则算“未知应用”，固定后容易出问题），
+   本仓库的 `install_shortcuts.ps1` 已经做了这两件事：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File install_shortcuts.ps1 -Exe "C:\path\HeadsetButtonMapper.exe"
+   ```
+
+   - 在 `%APPDATA%\...\Start Menu\Programs\` 和 `Startup\` 建快捷方式
+   - 给开始菜单快捷方式打上 `System.AppUserModel.ID = Hu3yLin.HeadsetButtonMapper`
+   - 注册 `HKCU:\Software\Classes\AppUserModelId\Hu3yLin.HeadsetButtonMapper`（DisplayName / IconUri）
 
 ## 配置
 
