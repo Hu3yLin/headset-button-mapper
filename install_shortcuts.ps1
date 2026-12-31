@@ -6,7 +6,7 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File install_shortcuts.ps1 -Exe "C:\path\HeadsetButtonMapper.exe"
 param(
   [string]$Exe = "C:\Users\hueylin\apps\HeadsetButtonMapper\HeadsetButtonMapper.exe",
-  [string]$AppName = "耳机线控按钮映射",
+  [string]$AppName = "耳机线控按钮映射 (Headset Button Mapper)",
   [string]$Aumid = "Hu3yLin.HeadsetButtonMapper"
 )
 

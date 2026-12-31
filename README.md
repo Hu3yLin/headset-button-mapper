@@ -79,6 +79,8 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
    ```
 
    - 在 `%APPDATA%\...\Start Menu\Programs\` 和 `Startup\` 建快捷方式
+   - 快捷方式名用双语「耳机线控按钮映射 (Headset Button Mapper)」：
+     Windows 搜索按名称匹配，只用中文名时搜 `Headset` 只能命中 exe 文件结果（无法固定）
    - 给开始菜单快捷方式打上 `System.AppUserModel.ID = Hu3yLin.HeadsetButtonMapper`
    - 注册 `HKCU:\Software\Classes\AppUserModelId\Hu3yLin.HeadsetButtonMapper`（DisplayName / IconUri）
 
