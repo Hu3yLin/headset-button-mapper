@@ -1,13 +1,22 @@
-﻿# Creates the Start Menu / Startup shortcuts for HeadsetButtonMapper.exe,
-# stamps a stable AppUserModelID on the Start Menu shortcut and registers the
-# AppUserModelId so Windows treats it as a first-class app (proper name + icon
-# in Start / taskbar / "Pin to Start" dialogs).
+﻿# Creates/refreshes the Start Menu and Startup shortcuts for HeadsetButtonMapper.exe.
 #
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File install_shortcuts.ps1 -Exe "C:\path\HeadsetButtonMapper.exe"
+# Usage:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File install_shortcuts.ps1 -Exe "C:\path\HeadsetButtonMapper.exe"
+#   ... -WithAumid      # optional: also stamp System.AppUserModel.ID on the Start Menu shortcut
+#
+# Notes:
+#   * The shortcut name is bilingual on purpose: the Windows Start search matches on the
+#     shortcut name, so a Chinese-only name makes a search for "Headset" return only the
+#     exe file result (which has no "Pin to Start" option).
+#   * -WithAumid is OFF by default: a stamped AUMID changes the app identity Windows uses
+#     for Start pins, which made the previously pinned tile vanish and misbehave on this
+#     machine (pin/unpin visibly toggled another app's tile). A plain .lnk is what most
+#     locally-installed Win32 apps use.
 param(
   [string]$Exe = "C:\Users\hueylin\apps\HeadsetButtonMapper\HeadsetButtonMapper.exe",
   [string]$AppName = "耳机线控按钮映射 (Headset Button Mapper)",
-  [string]$Aumid = "Hu3yLin.HeadsetButtonMapper"
+  [string]$Aumid = "Hu3yLin.HeadsetButtonMapper",
+  [switch]$WithAumid
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,14 +28,22 @@ $startupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Star
 $startLnk = Join-Path $startPrograms ($AppName + '.lnk')
 $startupLnk = Join-Path $startupDir 'HeadsetButtonMapperTray.lnk'
 
-# --- 1. register the AppUserModelId (name + icon shown for the app) ---
+# --- drop any leftover AUMID registration from earlier installs ---
 $regPath = "HKCU:\Software\Classes\AppUserModelId\$Aumid"
-New-Item -Path $regPath -Force | Out-Null
-Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value $AppName
-Set-ItemProperty -Path $regPath -Name 'IconUri' -Value $Exe
-Set-ItemProperty -Path $regPath -Name 'ShowInSettings' -Value 1 -Type DWord
+if ((-not $WithAumid) -and (Test-Path $regPath)) {
+  Remove-Item -Path $regPath -Recurse -Force
+  Write-Output "removed stale AppUserModelId registration: $regPath"
+}
 
-# --- 2. (re)create shortcuts ---
+# --- (re)create shortcuts ---
+# WScript.Shell.Save() merges into an existing .lnk and keeps its property store
+# (including a previously stamped AppUserModel.ID), so delete first when we do not
+# want an AUMID on the shortcut.
+if (-not $WithAumid) {
+  foreach ($lnk in @($startLnk, $startupLnk)) {
+    if (Test-Path $lnk) { Remove-Item $lnk -Force }
+  }
+}
 $sh = New-Object -ComObject WScript.Shell
 foreach ($lnk in @($startLnk, $startupLnk)) {
   $s = $sh.CreateShortcut($lnk)
@@ -35,10 +52,18 @@ foreach ($lnk in @($startLnk, $startupLnk)) {
   $s.IconLocation = "$Exe,0"
   $s.Description = $AppName
   $s.Save()
+  Write-Output "shortcut: $lnk"
 }
 
-# --- 3. stamp System.AppUserModel.ID on the Start Menu shortcut ---
-$src = @'
+if ($WithAumid) {
+  # register the AppUserModelId (name + icon shown for the app)
+  New-Item -Path $regPath -Force | Out-Null
+  Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value $AppName
+  Set-ItemProperty -Path $regPath -Name 'IconUri' -Value $Exe
+  Set-ItemProperty -Path $regPath -Name 'ShowInSettings' -Value 1 -Type DWord
+
+  # stamp System.AppUserModel.ID on the Start Menu shortcut
+  $src = @'
 using System;
 using System.Runtime.InteropServices;
 
@@ -67,17 +92,13 @@ public static class AumidStamper {
     static extern int SHGetPropertyStoreFromParsingName(
         string path, IntPtr pbc, uint flags, ref Guid riid, out IPropertyStore store);
 
-    static PROPERTYKEY MakeKey(string fmtid, uint pid) {
-        return new PROPERTYKEY { fmtid = new Guid(fmtid), pid = pid };
-    }
-
     public static string Set(string lnkPath, string aumid) {
         Guid iid = new Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99");
         IPropertyStore store;
         int hr = SHGetPropertyStoreFromParsingName(lnkPath, IntPtr.Zero, 2 /*GPS_READWRITE*/, ref iid, out store);
         if (hr != 0) return "SHGetPropertyStore failed 0x" + hr.ToString("X8");
 
-        var key = MakeKey("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3", 5); // PKEY_AppUserModel_ID
+        var key = new PROPERTYKEY { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 }; // PKEY_AppUserModel_ID
         var pv = new PROPVARIANT { vt = 31 /*VT_LPWSTR*/, p1 = Marshal.StringToCoTaskMemUni(aumid) };
         try {
             store.SetValue(ref key, ref pv);
@@ -90,16 +111,10 @@ public static class AumidStamper {
     }
 }
 '@
-if (-not ('AumidStamper' -as [type])) { Add-Type -TypeDefinition $src -Language CSharp }
+  if (-not ('AumidStamper' -as [type])) { Add-Type -TypeDefinition $src -Language CSharp }
+  Write-Output ("stamp AUMID -> " + [AumidStamper]::Set($startLnk, $Aumid))
+}
 
-$r = [AumidStamper]::Set($startLnk, $Aumid)
-Write-Output "stamp AUMID on '$startLnk' -> $r"
-
-# --- 4. verify ---
-$item = (New-Object -ComObject Shell.Application).Namespace($startPrograms).ParseName((Split-Path -Leaf $startLnk))
-Write-Output ("System.AppUserModel.ID = " + $item.ExtendedProperty('System.AppUserModel.ID'))
-
-# --- 5. let the Start menu rebuild its app list ---
+# --- let the Start menu rebuild its app list ---
 Get-Process StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Output "StartMenuExperienceHost restarted (rebuilds on next Start open)"
-Write-Output "done: $startLnk ; $startupLnk ; HKCU:\Software\Classes\AppUserModelId\$Aumid"

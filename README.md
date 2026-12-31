@@ -29,7 +29,7 @@
 | `headset_mapper_config.json` | 键位配置（单点组合键、双击键、双击窗口） |
 | `assets_icon.ico` | 托盘 / exe 图标 |
 | `version_info.txt` | exe 版本资源（ProductName / FileDescription / 版本号 1.0.2） |
-| `install_shortcuts.ps1` | 建/刷新开始菜单与自启动快捷方式，写入 AppUserModelID |
+| `install_shortcuts.ps1` | 建/刷新开始菜单与自启动快捷方式（可选 `-WithAumid` 写 AppUserModelID） |
 
 ## 直接运行（需要 Python 3 + 依赖）
 
@@ -69,10 +69,8 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
 3. 设置窗口里点输入框，直接按想要的组合键（录制期间会自动吞掉按键，不会误触发 Win 键）；单按 `Esc` 取消。
 4. 保存后会自动重启后台监听进程。
 5. 固定到开始屏幕：Windows 11 的文件右键菜单里没有这个选项，请用
-   **开始菜单 → 所有应用 → 右键「耳机线控按钮映射」→ 固定到“开始”屏幕**，
-   或 Win+S 搜索后右键结果固定。
-   Win11 还需要快捷方式带 `System.AppUserModel.ID`（否则算“未知应用”，固定后容易出问题），
-   本仓库的 `install_shortcuts.ps1` 已经做了这两件事：
+   **开始菜单 → 所有应用 / 搜索结果 → 右键「耳机线控按钮映射 (Headset Button Mapper)」→ 固定到“开始”屏幕**。
+   先跑一下本仓库的安装脚本建快捷方式：
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File install_shortcuts.ps1 -Exe "C:\path\HeadsetButtonMapper.exe"
@@ -81,8 +79,10 @@ exe 启动后是托盘控制器；它会以 `--role=mapper` / `--role=settings` 
    - 在 `%APPDATA%\...\Start Menu\Programs\` 和 `Startup\` 建快捷方式
    - 快捷方式名用双语「耳机线控按钮映射 (Headset Button Mapper)」：
      Windows 搜索按名称匹配，只用中文名时搜 `Headset` 只能命中 exe 文件结果（无法固定）
-   - 给开始菜单快捷方式打上 `System.AppUserModel.ID = Hu3yLin.HeadsetButtonMapper`
-   - 注册 `HKCU:\Software\Classes\AppUserModelId\Hu3yLin.HeadsetButtonMapper`（DisplayName / IconUri）
+   - 默认写一个**普通 .lnk**（不带 `System.AppUserModel.ID`）。
+     实测在这台机器上给 `.lnk` 硬打 AUMID 反而会让开始菜单搜索结果的右键只剩“固定到任务栏”、
+     而且会让之前钉好的磁贴消失，所以 AUMID 改为可选（`-WithAumid`），不建议默认开
+   - 脚本最后会重启 `StartMenuExperienceHost` 让开始菜单重新枚举应用
 
 ## 配置
 
